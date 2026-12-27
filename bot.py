@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 import urllib.error
 from pathlib import Path
+from flask import Flask, request, jsonify, abort
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = os.getenv("DB_PATH", str(BASE_DIR / "anime.db"))
@@ -409,35 +410,44 @@ def handle(message):
             return
         send(chat_id, save_anime(state, user_id))
         return
+app = Flask(__name__)
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "").strip()
+PUBLIC_URL = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
 
-def main():
-    print("RT Anime Hub Free Upgrade is running...")
-    offset = None
-    while True:
+@app.get("/")
+def health():
+    return jsonify({"status": "ok", "service": "RT Anime Hub webhook"})
+
+@app.post("/webhook")
+def telegram_webhook():
+    if not WEBHOOK_SECRET:
+        abort(503)
+    if request.headers.get("X-Telegram-Bot-Api-Secret-Token", "") != WEBHOOK_SECRET:
+        abort(403)
+    update = request.get_json(silent=True) or {}
+    message = update.get("message")
+    if message:
         try:
-            params = {"timeout": 30}
-            if offset is not None:
-                params["offset"] = offset
-            updates = api("getUpdates", params)
-            for update in updates:
-                offset = update["update_id"] + 1
-                if "message" in update:
-                    try:
-                        handle(update["message"])
-                    except Exception as error:
-                        print("Message handler error:", error)
-                        try:
-                            send(update["message"]["chat"]["id"],
-                                 "⚠️ Temporary error. कृपया फिर कोशिश करो.")
-                        except Exception:
-                            pass
-        except KeyboardInterrupt:
-            print("Bot stopped.")
-            break
+            handle(message)
         except Exception as error:
-            print("Temporary polling error:", error)
-            time.sleep(5)
-    db.close()
+            print("Message handler error:", error, flush=True)
+            try:
+                send(message["chat"]["id"], "⚠️ Temporary error. कृपया फिर कोशिश करो.")
+            except Exception as send_error:
+                print("Telegram reply failed:", send_error, flush=True)
+    return jsonify({"ok": True})
 
-if __name__ == "__main__":
-    main()
+def configure_webhook():
+    if not TOKEN or not WEBHOOK_SECRET or not PUBLIC_URL:
+        print("Webhook setup skipped: check BOT_TOKEN, WEBHOOK_SECRET and Render URL.", flush=True)
+        return
+    try:
+        print("Webhook configured:", api("setWebhook", {
+            "url": PUBLIC_URL + "/webhook",
+            "secret_token": WEBHOOK_SECRET,
+            "allowed_updates": ["message"]
+        }), flush=True)
+    except Exception as error:
+        print("Webhook setup failed:", error, flush=True)
+
+configure_webhook()

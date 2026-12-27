@@ -1,38 +1,27 @@
-# RT Anime Hub — Free-first upgrade
+# RT Anime Hub — Render Webhook Build
 
-## Included
-- Telegram menu: Search Anime, Submit Anime, Latest Anime, Anime Library
-- Tenrai public API lookup for anime metadata and poster images (no API key)
-- Manual Telegram poster upload
-- SQLite database with cached Tenrai searches
-- Persistent submission workflow (state survives process restarts)
-- Publishes authorized source links to `@RT_Anime_Hub`
+This version keeps the existing bot handlers and replaces long polling with a Flask webhook.
 
-## Requirements
-- Python 3.9+ (standard library only; no pip packages)
-- A Telegram bot token from @BotFather
-- The bot must be an administrator in the channel with permission to post messages
+## Render settings
+- Runtime: Python 3
+- Build command: `pip install -r requirements.txt`
+- Start command: `gunicorn bot:app --bind 0.0.0.0:$PORT`
+- Instance: Free
+- Root directory: blank
 
-## Run locally / Termux
-1. Put `bot.py` and `.env` in the same folder.
-2. Copy `.env.example` to `.env`.
-3. Add your token to `.env` and check `CHANNEL`.
-4. Run: `python bot.py`
+## Environment variables
+- `BOT_TOKEN`: Telegram bot token from @BotFather
+- `WEBHOOK_SECRET`: random secret of 32+ characters; use letters, numbers, `_` or `-`
+- `CHANNEL`: optional; defaults to `@RT_Anime_Hub`
 
-## Important hosting notes
-- Use a host that permits a continuously running Python polling process.
-- Free hosting plans can sleep, require periodic renewal, change limits, or discontinue free service.
-- Keep `anime.db` on persistent storage. If the host's filesystem is temporary, the library and saved states can be lost.
-- Run only ONE instance with a given bot token. Two polling instances cause Telegram `getUpdates` conflicts.
-- Never upload `.env` or your bot token to GitHub.
-- Tenrai is a third-party public API. It is free at the time of this build, but has rate limits and no uptime guarantee. The bot caches search results for 6 hours and falls back to manual poster upload if the API is unavailable.
+Render supplies `RENDER_EXTERNAL_URL`. The app registers `/webhook` with Telegram at startup.
+Never commit `.env` or the bot token to GitHub.
 
-## Existing database
-The bot automatically adds `image_url`, `image_file_id`, and `mal_id` columns to an existing `anime` table. Existing records are preserved.
+## Important limitations
+The existing SQLite database is stored on Render's ephemeral filesystem on the Free plan.
+Anime records, cached searches, and unfinished states can be lost after restart/redeploy.
+A persistent external database must be configured separately before relying on saved data.
+Free services can sleep after inactivity; uninterrupted 24/7 availability is not guaranteed.
 
-## Usage
-- `/start` — open menu
-- `/cancel` — cancel current operation
-- `/skip` — skip manual poster upload after source URL
-
-When submitting an anime, provide only an official or otherwise authorized public source URL.
+The existing Tenrai API endpoint/response assumptions are retained and are not independently
+verified in this package. Manual poster upload remains available as a fallback.
